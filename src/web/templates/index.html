@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Observatoire de l'Emploi — Marché Marocain</title>
+  <meta name="description" content="Tableau de bord analytique du marché de l'emploi marocain : pipeline ETL Python, entrepôt SQL en étoile et visualisation des tendances." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">MA</div>
+        <div>
+          <h1 class="brand-title">Observatoire de l'Emploi — Maroc</h1>
+          <p class="brand-sub">Pipeline ETL Python · Entrepôt SQL en étoile · Analytics &amp; Power BI</p>
+        </div>
+      </div>
+
+      <nav class="nav-tabs" role="tablist" aria-label="Sections du tableau de bord">
+        <button class="nav-tab active" data-tab="overview" role="tab" aria-selected="true">Vue d'ensemble</button>
+        <button class="nav-tab" data-tab="explorer" role="tab" aria-selected="false">Explorateur d'offres</button>
+        <button class="nav-tab" data-tab="pipeline" role="tab" aria-selected="false">Pipeline ETL &amp; Power BI</button>
+      </nav>
+
+      <div class="topbar-actions">
+        <a id="exportCsvBtn" class="btn btn-secondary" href="/api/export/csv">Exporter CSV</a>
+        <button id="runPipelineBtn" class="btn btn-primary" type="button">Relancer ETL</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Filter Bar -->
+    <section class="filter-bar" aria-label="Filtres du marché">
+      <div class="filter-group search-group">
+        <label for="filterSearch">Recherche</label>
+        <input id="filterSearch" type="search" placeholder="Poste, entreprise, compétence (ex: Python, Data, Casa)..." />
+      </div>
+      <div class="filter-group">
+        <label for="filterCity">Ville</label>
+        <select id="filterCity"><option value="all">Toutes les villes</option></select>
+      </div>
+      <div class="filter-group">
+        <label for="filterSector">Secteur</label>
+        <select id="filterSector"><option value="all">Tous les secteurs</option></select>
+      </div>
+      <div class="filter-group">
+        <label for="filterContract">Contrat</label>
+        <select id="filterContract"><option value="all">Tous les contrats</option></select>
+      </div>
+      <div class="filter-group">
+        <label for="filterExperience">Expérience</label>
+        <select id="filterExperience"><option value="all">Tous niveaux</option></select>
+      </div>
+      <div class="filter-group">
+        <label for="filterWorkMode">Mode</label>
+        <select id="filterWorkMode"><option value="all">Tous modes</option></select>
+      </div>
+      <div class="filter-actions">
+        <button id="resetFiltersBtn" class="btn btn-ghost" type="button">Réinitialiser</button>
+      </div>
+    </section>
+
+    <!-- TAB 1: OVERVIEW -->
+    <section id="tab-overview" class="tab-panel active">
+      <div class="kpi-grid">
+        <article class="kpi-card">
+          <span class="kpi-label">Offres analysées</span>
+          <strong class="kpi-value" id="kpiTotalOffers">—</strong>
+          <span class="kpi-meta" id="kpiTopCity">Ville leader : —</span>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label">Entreprises actives</span>
+          <strong class="kpi-value" id="kpiCompanies">—</strong>
+          <span class="kpi-meta" id="kpiCities">Réparties sur — villes</span>
+        </article>
+        <article class="kpi-card accent-terracotta">
+          <span class="kpi-label">Salaire moyen mensuel</span>
+          <strong class="kpi-value" id="kpiAvgSalary">—</strong>
+          <span class="kpi-meta" id="kpiSalaryRange">Fourchette : —</span>
+        </article>
+        <article class="kpi-card accent-teal">
+          <span class="kpi-label">Hybride &amp; Télétravail</span>
+          <strong class="kpi-value" id="kpiFlexible">—</strong>
+          <span class="kpi-meta" id="kpiCdiShare">Part des CDI : —</span>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label">Compétence #1</span>
+          <strong class="kpi-value kpi-text" id="kpiTopSkill">—</strong>
+          <span class="kpi-meta">La plus demandée</span>
+        </article>
+      </div>
+
+      <div class="charts-grid two-col">
+        <article class="card">
+          <div class="card-header">
+            <div>
+              <h2>Évolution mensuelle des offres</h2>
+              <p class="card-sub">Volume de publications et salaire moyen (MAD/mois)</p>
+            </div>
+          </div>
+          <div class="chart-wrap"><canvas id="chartTrend"></canvas></div>
+        </article>
+
+        <article class="card">
+          <div class="card-header">
+            <div>
+              <h2>Répartition géographique au Maroc</h2>
+              <p class="card-sub">Nombre d'offres par ville normalisée</p>
+            </div>
+          </div>
+          <div class="chart-wrap"><canvas id="chartCity"></canvas></div>
+        </article>
+      </div>
+
+      <div class="charts-grid two-col">
+        <article class="card">
+          <div class="card-header">
+            <div>
+              <h2>Top 12 compétences recherchées</h2>
+              <p class="card-sub">Extraites automatiquement depuis les descriptions d'offres</p>
+            </div>
+          </div>
+          <div class="chart-wrap tall"><canvas id="chartSkills"></canvas></div>
+        </article>
+
+        <article class="card">
+          <div class="card-header">
+            <div>
+              <h2>Demande par secteur d'activité</h2>
+              <p class="card-sub">Volume d'offres par domaine métier</p>
+            </div>
+          </div>
+          <div class="chart-wrap tall"><canvas id="chartSector"></canvas></div>
+        </article>
+      </div>
+
+      <div class="charts-grid three-col">
+        <article class="card">
+          <div class="card-header">
+            <div>
+              <h2>Types de contrat</h2>
+              <p class="card-sub">CDI, Stage PFE, CDD, Freelance</p>
+            </div>
+          </div>
+          <div class="chart-wrap short"><canvas id="chartContract"></canvas></div>
+        </article>
+
+        <article class="card">
+          <div class="card-header">
+            <div>
+              <h2>Modes de travail</h2>
+              <p class="card-sub">Présentiel vs Hybride vs Télétravail</p>
+            </div>
+          </div>
+          <div class="chart-wrap short"><canvas id="chartWorkMode"></canvas></div>
+        </article>
+
+        <article class="card">
+          <div class="card-header">
+            <div>
+              <h2>Salaire moyen par expérience</h2>
+              <p class="card-sub">Rémunération moyenne (MAD / mois)</p>
+            </div>
+          </div>
+          <div class="chart-wrap short"><canvas id="chartExperience"></canvas></div>
+        </article>
+      </div>
+    </section>
+
+    <!-- TAB 2: OFFERS EXPLORER -->
+    <section id="tab-explorer" class="tab-panel">
+      <article class="card">
+        <div class="card-header">
+          <div>
+            <h2>Explorateur des offres d'emploi</h2>
+            <p class="card-sub" id="explorerCount">Chargement des offres...</p>
+          </div>
+          <div class="pagination-controls">
+            <button id="prevPageBtn" class="btn btn-secondary" type="button">Précédent</button>
+            <span id="pageIndicator" class="mono">Page 1 / 1</span>
+            <button id="nextPageBtn" class="btn btn-secondary" type="button">Suivant</button>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Poste &amp; Entreprise</th>
+                <th>Ville / Région</th>
+                <th>Secteur</th>
+                <th>Contrat &amp; Mode</th>
+                <th>Salaire (MAD)</th>
+                <th>Compétences</th>
+                <th>Date</th>
+              </tr>
+            </thead>
+            <tbody id="offersTableBody"></tbody>
+          </table>
+        </div>
+      </article>
+    </section>
+
+    <!-- TAB 3: PIPELINE ETL & POWER BI -->
+    <section id="tab-pipeline" class="tab-panel">
+      <article class="card">
+        <div class="card-header">
+          <div>
+            <h2>Architecture du Pipeline de Données (ETL)</h2>
+            <p class="card-sub">De la collecte brute à l'entrepôt SQL en étoile et aux exports Power BI</p>
+          </div>
+        </div>
+        <div class="pipeline-steps">
+          <div class="pipeline-step">
+            <span class="step-num">01</span>
+            <h3>Collecte</h3>
+            <p>Scraping Rekrute.com &amp; Emploi.ma + snapshot brut JSON (<code>data/raw/</code>).</p>
+          </div>
+          <div class="pipeline-step">
+            <span class="step-num">02</span>
+            <h3>Nettoyage &amp; Enrichissement</h3>
+            <p>Déduplication par empreinte SHA-256, normalisation villes/régions, parsing salaires MAD &amp; extraction des compétences.</p>
+          </div>
+          <div class="pipeline-step">
+            <span class="step-num">03</span>
+            <h3>Modèle en Étoile SQL</h3>
+            <p><code>fact_job_offers</code> reliée à 5 dimensions (<code>dim_city</code>, <code>dim_company</code>, <code>dim_sector</code>, <code>dim_contract</code>, <code>dim_skill</code>).</p>
+          </div>
+          <div class="pipeline-step">
+            <span class="step-num">04</span>
+            <h3>Visualisation &amp; Power BI</h3>
+            <p>API REST Flask + exports CSV UTF-8-SIG prêts pour Power BI Desktop.</p>
+          </div>
+        </div>
+      </article>
+
+      <div class="charts-grid two-col" style="margin-top: 20px;">
+        <article class="card">
+          <div class="card-header">
+            <div>
+              <h2>Exports Star Schema pour Power BI</h2>
+              <p class="card-sub">Téléchargez les tables de faits et dimensions prêtes à importer</p>
+            </div>
+          </div>
+          <div id="powerbiLinks" class="export-grid"></div>
+        </article>
+
+        <article class="card">
+          <div class="card-header">
+            <div>
+              <h2>Journal des exécutions ETL</h2>
+              <p class="card-sub">Métriques de qualité des données par exécution</p>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table compact">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Date (UTC)</th>
+                  <th>Brutes</th>
+                  <th>Nettoyées</th>
+                  <th>Doublons</th>
+                  <th>Salaires</th>
+                  <th>Statut</th>
+                </tr>
+              </thead>
+              <tbody id="pipelineRunsBody"></tbody>
+            </table>
+          </div>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <!-- Offer Detail Modal -->
+  <div id="offerModal" class="modal-backdrop" hidden>
+    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <div class="modal-header">
+        <div>
+          <h2 id="modalTitle">Détail de l'offre</h2>
+          <p id="modalSubtitle" class="card-sub"></p>
+        </div>
+        <button id="closeModalBtn" class="btn btn-ghost" type="button" aria-label="Fermer">✕</button>
+      </div>
+      <div id="modalBody" class="modal-body"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+</body>
+</html>

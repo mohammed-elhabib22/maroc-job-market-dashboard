@@ -1,0 +1,37 @@
+services:
+  dashboard:
+    build: .
+    container_name: maroc-job-dashboard
+    ports:
+      - "5050:5050"
+    environment:
+      - DB_BACKEND=sqlite
+      - FLASK_HOST=0.0.0.0
+      - FLASK_PORT=5050
+      - MYSQL_HOST=mysql
+      - MYSQL_PORT=3306
+      - MYSQL_USER=maroc_jobs
+      - MYSQL_PASSWORD=maroc_jobs_pass
+      - MYSQL_DATABASE=maroc_jobs_dw
+    volumes:
+      - ./data:/app/data
+    depends_on:
+      - mysql
+
+  mysql:
+    image: mysql:8.0
+    container_name: maroc-job-mysql
+    restart: unless-stopped
+    environment:
+      - MYSQL_ROOT_PASSWORD=root_pass
+      - MYSQL_DATABASE=maroc_jobs_dw
+      - MYSQL_USER=maroc_jobs
+      - MYSQL_PASSWORD=maroc_jobs_pass
+    ports:
+      - "3306:3306"
+    volumes:
+      - ./src/db/schema_mysql.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+      - mysql_data:/var/lib/mysql
+
+volumes:
+  mysql_data:
